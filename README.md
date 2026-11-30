@@ -57,3 +57,15 @@ Angular CLI does not come with an end-to-end testing framework by default. You c
 ## Additional Resources
 
 For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+
+## Security notes / pre-production checklist
+
+These items come from a configuration-level review. The server code (`src/server.ts`, auth, uploads) was not reviewed, so treat them as a checklist, not confirmed findings.
+
+- **Secrets:** set a strong, random `JWT_SECRET` and a real bcrypt `ADMIN_PASSWORD_HASH`. Never deploy the `.env.example` placeholders unchanged.
+- **Uploads:** enforce `MAX_UPLOAD_SIZE_MB`, validate MIME type and extension, generate server-side filenames, and validate stored `uploadedImages` paths against path traversal.
+- **Service worker:** `ngsw-config.json` caches `/api/**` for 1h. Keep authenticated and admin endpoints (for example Inquiry contact data and `internalNotes`) out of that group, or send `Cache-Control: no-store`. Consider a negative pattern such as `!/api/admin/**` once the real route layout is confirmed.
+- **Public Q&A:** public queries must filter on `approved = true`.
+- **PII:** Inquiry contact data is stored in plaintext. Restrict access to the database file and its backups. SQLite is configured, and switching to PostgreSQL requires regenerating migrations.
+- **Server hardening:** add security headers, rate limiting, body-size limits and a restrictive CORS policy.
+- **Dependencies:** run `npm audit` and review `package-lock.json`. Confirm whether `@prisma/client` and `prisma` (currently devDependencies) are needed at runtime.
