@@ -28,15 +28,24 @@ export class MarkdownPipe implements PipeTransform {
       if (inList) { out.push(inList === 'ul' ? '</ul>' : '</ol>'); inList = null; }
     };
 
-    const inlineFormat = (s: string): string => {
+    const inlineFormat = (raw: string): string => {
+      // escape everything first so raw HTML never reaches the output
+      let s = this.esc(raw.replace(/\u0000/g, ''));
+      // links (extracted first so URL characters are not touched by later rules)
+      const links: string[] = [];
+      s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m: string, text: string, url: string) => {
+        const href = this.safeUrl(url);
+        links.push(href ? `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>` : text);
+        return `\u0000${links.length - 1}\u0000`;
+      });
       // inline code
       s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
       // bold
       s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
       // italic
       s = s.replace(/\*(.+?)\*/g, '<em>$1</em>');
-      // links
-      s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      // restore links
+      s = s.replace(/\u0000(\d+)\u0000/g, (_m: string, i: string) => links[Number(i)] ?? '');
       return s;
     };
 
@@ -50,7 +59,8 @@ export class MarkdownPipe implements PipeTransform {
           codeLines = [];
         } else {
           inCodeBlock = false;
-          const langClass = codeLang ? ` class="language-${codeLang}"` : '';
+          const safeLang = codeLang.replace(/[^A-Za-z0-9_+-]/g, '');
+          const langClass = safeLang ? ` class="language-${safeLang}"` : '';
           out.push(`<pre><code${langClass}>${codeLines.map(l => this.esc(l)).join('\n')}</code></pre>`);
           codeLang = '';
           codeLines = [];
@@ -119,6 +129,10 @@ export class MarkdownPipe implements PipeTransform {
   }
 
   private esc(s: string): string {
-    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  private safeUrl(url: string): string {
+    return /^(https?:\/\/|mailto:|#|\/(?![\/\\]))/i.test(url) ? url : '';
   }
 }
