@@ -29,6 +29,7 @@ export class MarkdownPipe implements PipeTransform {
     };
 
     const inlineFormat = (s: string): string => {
+      s = this.esc(s);
       // inline code
       s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
       // bold
@@ -36,7 +37,10 @@ export class MarkdownPipe implements PipeTransform {
       // italic
       s = s.replace(/\*(.+?)\*/g, '<em>$1</em>');
       // links
-      s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m: string, text: string, url: string) =>
+        /^(https?:\/\/|mailto:|\/|#)/i.test(url)
+          ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${text}</a>`
+          : text);
       return s;
     };
 
@@ -50,7 +54,7 @@ export class MarkdownPipe implements PipeTransform {
           codeLines = [];
         } else {
           inCodeBlock = false;
-          const langClass = codeLang ? ` class="language-${codeLang}"` : '';
+          const langClass = /^[A-Za-z0-9_+-]+$/.test(codeLang) ? ` class="language-${codeLang}"` : '';
           out.push(`<pre><code${langClass}>${codeLines.map(l => this.esc(l)).join('\n')}</code></pre>`);
           codeLang = '';
           codeLines = [];
@@ -119,6 +123,6 @@ export class MarkdownPipe implements PipeTransform {
   }
 
   private esc(s: string): string {
-    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 }
