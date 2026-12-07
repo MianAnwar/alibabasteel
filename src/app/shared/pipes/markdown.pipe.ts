@@ -1,5 +1,5 @@
-import { Pipe, PipeTransform, inject } from '@angular/core';
-import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { Pipe, PipeTransform, SecurityContext, inject } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
 
 /**
  * Minimal markdown → HTML pipe for blog post content.
@@ -11,9 +11,9 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 export class MarkdownPipe implements PipeTransform {
   private readonly sanitizer = inject(DomSanitizer);
 
-  transform(value: string): SafeHtml {
+  transform(value: string): string {
     if (!value) return '';
-    return this.sanitizer.bypassSecurityTrustHtml(this.toHtml(value));
+    return this.sanitizer.sanitize(SecurityContext.HTML, this.toHtml(value)) ?? '';
   }
 
   private toHtml(md: string): string {
@@ -29,6 +29,8 @@ export class MarkdownPipe implements PipeTransform {
     };
 
     const inlineFormat = (s: string): string => {
+      // escape HTML first
+      s = this.esc(s);
       // inline code
       s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
       // bold
@@ -36,7 +38,10 @@ export class MarkdownPipe implements PipeTransform {
       // italic
       s = s.replace(/\*(.+?)\*/g, '<em>$1</em>');
       // links
-      s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m: string, text: string, url: string) =>
+        /^(https?:\/\/|mailto:|\/(?!\/)|#)/i.test(url)
+          ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${text}</a>`
+          : text);
       return s;
     };
 
@@ -46,7 +51,7 @@ export class MarkdownPipe implements PipeTransform {
         if (!inCodeBlock) {
           closeList();
           inCodeBlock = true;
-          codeLang = line.slice(3).trim();
+          codeLang = line.slice(3).trim().replace(/[^A-Za-z0-9_+-]/g, '');
           codeLines = [];
         } else {
           inCodeBlock = false;
@@ -119,6 +124,6 @@ export class MarkdownPipe implements PipeTransform {
   }
 
   private esc(s: string): string {
-    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 }
